@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Калькулятор сроков по ПП РФ № 2050</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="header-badge">Росаккредитация · ПП № 2050</div>
+      <h1>Калькулятор сроков по ПП РФ № 2050</h1>
+      <p class="subtitle">Редакция с 19.06.2026</p>
+    </header>
+
+    <section class="card card-form">
+      <h2><span class="icon">📋</span> Исходные данные</h2>
+      <form id="calc-form" class="form-grid">
+        <div class="field">
+          <label for="submission-date">Дата подачи заявления</label>
+          <input type="date" id="submission-date" required>
+        </div>
+
+        <div class="field">
+          <label for="service-type">Вид государственной услуги</label>
+          <select id="service-type" required>
+            <option value="accreditation">Аккредитация</option>
+            <option value="roa">Расширение области аккредитации (РОА)</option>
+            <option value="pk1">ПК-1</option>
+            <option value="pk2">ПК-2</option>
+            <option value="pk5">ПК-5</option>
+            <option value="pk_roa">ПК + РОА</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="order-date">
+            Дата приказа Росаккредитации
+            <span class="hint">Необязательно — для расчёта этапа экспертизы</span>
+          </label>
+          <input type="date" id="order-date">
+        </div>
+
+        <div class="field checkbox-field">
+          <input type="checkbox" id="use-holidays" checked>
+          <label for="use-holidays">Учитывать праздничные дни РФ</label>
+        </div>
+
+        <div class="field field-full">
+          <label for="extra-days">
+            Дополнительные нерабочие дни
+            <span class="hint">По одной дате в строке или через запятую (ГГГГ-ММ-ДД)</span>
+          </label>
+          <textarea id="extra-days" placeholder="2026-12-31&#10;2027-01-01"></textarea>
+        </div>
+
+        <div class="field field-full btn-wrap">
+          <button type="submit" class="btn-calc">⚡ Рассчитать сроки</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="result-block" class="card card-result result-hidden">
+      <h2><span class="icon">📅</span> Результат расчёта</h2>
+      <ul class="result-list" id="result-list"></ul>
+      <p class="result-note" id="result-warning"></p>
+    </section>
+
+    <section class="card card-info explanation">
+      <h2><span class="icon">ℹ️</span> Пояснение</h2>
+      <div class="info-box">
+        <p><strong>Важно:</strong> срок от приказа до передачи акта в ФСА — это не чистое время работы экспертной группы с лабораторией. В этот период входят документарная оценка, запросы, ответы лаборатории, ВКС или выездная оценка, оформление акта, согласование и подписание акта. Поэтому фактическое время на саму оценку меньше примерно на 3 рабочих дня.</p>
+      </div>
+      <p class="spaced">Рабочими днями считаются понедельник–пятница. Суббота и воскресенье не учитываются. При включённой опции дополнительно исключаются официальные праздничные дни РФ.</p>
+      <p>Если дата приказа не указана, даты этапа экспертизы не рассчитываются — доступен только общий срок государственной услуги от даты подачи заявления.</p>
+    </section>
+
+    <section class="card card-table">
+      <h2><span class="icon">📊</span> Справочная таблица сроков</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Вид процедуры</th>
+              <th class="num">Общий срок</th>
+              <th class="num">От приказа до акта</th>
+              <th class="num">Фактическая оценка</th>
+            </tr>
+          </thead>
+          <tbody id="terms-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <p class="footer">Ориентировочный расчёт · ПП РФ № 2050 (ред. от 19.06.2026)</p>
+  </div>
+
+  <script>
+    // ─── Конфигурация сроков (легко изменяемая) ───────────────────────────────
+
+    const SERVICE_TERMS = {
+      accreditation: {
+        title: 'Аккредитация',
+        group: 'Аккредитация / РОА',
+        totalDays: 52,
+        expertStageDays: 28,
+        signingReserveDays: 3,
+      },
+      roa: {
+        title: 'Расширение области аккредитации (РОА)',
+        group: 'Аккредитация / РОА',
+        totalDays: 52,
+        expertStageDays: 28,
+        signingReserveDays: 3,
+      },
+      pk1: {
+        title: 'ПК-1',
+        group: 'ПК-1 / ПК-2',
+        totalDays: 40,
+        expertStageDays: 16,
+        signingReserveDays: 3,
+      },
+      pk2: {
+        title: 'ПК-2',
+        group: 'ПК-1 / ПК-2',
+        totalDays: 40,
+        expertStageDays: 16,
+        signingReserveDays: 3,
+      },
+      pk5: {
+        title: 'ПК-5',
+        group: 'ПК-5 / ПК + РОА',
+        totalDays: 47,
+        expertStageDays: 23,
+        signingReserveDays: 3,
+      },
+      pk_roa: {
+        title: 'ПК + РОА',
+        group: 'ПК-5 / ПК + РОА',
+        totalDays: 47,
+        expertStageDays: 23,
+        signingReserveDays: 3,
+      },
+    };
+
+    // Праздничные дни РФ — обновляйте вручную по производственному календарю
+    const RF_HOLIDAYS = [
+      '2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04',
+      '2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08',
+      '2026-02-23',
+      '2026-03-09', // перенос с 08.03 (воскресенье)
+      '2026-05-01', '2026-05-09', '2026-05-11', // перенос с 09.05 (суббота)
+      '2026-06-12',
+      '2026-11-04',
+      '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04',
+      '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08',
+      '2027-02-23',
+      '2027-03-08',
+      '2027-05-01', '2027-05-09', '2027-05-10', // перенос с 09.05 (воскресенье)
+      '2027-06-14', // перенос с 12.06 (суббота)
+      '2027-11-04',
+    ];
+
+    const WARNING_TEXT =
+      'Расчёт является ориентировочным и не учитывает приостановки, возвраты, переносы, технические сбои ФГИС, устранение несоответствий и индивидуальные решения Росаккредитации.';
+
+    // ─── Работа с датами ──────────────────────────────────────────────────────
+
+    function parseDate(str) {
+      if (!str) return null;
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function toDateKey(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatDate(date) {
+      const d = String(date.getDate()).padStart(2, '0');
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const y = date.getFullYear();
+      return `${d}.${m}.${y}`;
+    }
+
+    function buildHolidaySet(useRfHolidays, extraDaysText) {
+      const set = new Set();
+      if (useRfHolidays) {
+        RF_HOLIDAYS.forEach((d) => set.add(d));
+      }
+      if (extraDaysText) {
+        extraDaysText
+          .split(/[\n,;]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((d) => set.add(d));
+      }
+      return set;
+    }
+
+    function isWorkingDay(date, holidays) {
+      const day = date.getDay();
+      if (day === 0 || day === 6) return false;
+      return !holidays.has(toDateKey(date));
+    }
+
+    function addWorkingDays(date, numberOfDays, holidays) {
+      const result = new Date(date);
+      let added = 0;
+      while (added < numberOfDays) {
+        result.setDate(result.getDate() + 1);
+        if (isWorkingDay(result, holidays)) {
+          added++;
+        }
+      }
+      return result;
+    }
+
+    function getActualExpertWorkDays(terms) {
+      return terms.expertStageDays - terms.signingReserveDays;
+    }
+
+    function daysLabel(n) {
+      const mod10 = n % 10;
+      const mod100 = n % 100;
+      if (mod100 >= 11 && mod100 <= 14) return `${n} рабочих дней`;
+      if (mod10 === 1) return `${n} рабочий день`;
+      if (mod10 >= 2 && mod10 <= 4) return `${n} рабочих дня`;
+      return `${n} рабочих дней`;
+    }
+
+    // ─── Расчёт ───────────────────────────────────────────────────────────────
+
+    function calculateServiceDeadline(submissionDate, serviceType, holidays) {
+      const terms = SERVICE_TERMS[serviceType];
+      const deadline = addWorkingDays(submissionDate, terms.totalDays, holidays);
+      return { terms, deadline };
+    }
+
+    function calculateExpertStage(orderDate, serviceType, holidays) {
+      const terms = SERVICE_TERMS[serviceType];
+      const actualWorkDays = getActualExpertWorkDays(terms);
+
+      return {
+        terms,
+        actTransferDate: addWorkingDays(orderDate, terms.expertStageDays, holidays),
+        expertWorkEndDate: addWorkingDays(orderDate, actualWorkDays, holidays),
+        actualWorkDays,
+        signingReserveDays: terms.signingReserveDays,
+        expertStageDays: terms.expertStageDays,
+      };
+    }
+
+    // ─── UI ───────────────────────────────────────────────────────────────────
+
+    function renderTermsTable() {
+      const groups = [
+        { label: 'Аккредитация / РОА', key: 'accreditation' },
+        { label: 'ПК-1 / ПК-2', key: 'pk1' },
+        { label: 'ПК-5 / ПК + РОА', key: 'pk5' },
+      ];
+
+      document.getElementById('terms-table-body').innerHTML = groups
+        .map(({ label, key }) => {
+          const t = SERVICE_TERMS[key];
+          const actual = getActualExpertWorkDays(t);
+          return `<tr>
+            <td>${label}</td>
+            <td class="num">${daysLabel(t.totalDays)}</td>
+            <td class="num">${daysLabel(t.expertStageDays)}</td>
+            <td class="num">≈ ${daysLabel(actual)}</td>
+          </tr>`;
+        })
+        .join('');
+    }
+
+    function addResultRow(list, label, value, highlight) {
+      const li = document.createElement('li');
+      if (highlight) li.classList.add('row-highlight');
+      li.innerHTML = `
+        <span class="label">${label}</span>
+        <span class="value${highlight ? ' highlight' : ''}">${value}</span>
+      `;
+      list.appendChild(li);
+    }
+
+    function handleSubmit(e) {
+      e.preventDefault();
+
+      const submissionDate = parseDate(document.getElementById('submission-date').value);
+      const orderDateStr = document.getElementById('order-date').value;
+      const orderDate = parseDate(orderDateStr);
+      const serviceType = document.getElementById('service-type').value;
+      const useHolidays = document.getElementById('use-holidays').checked;
+      const extraDays = document.getElementById('extra-days').value;
+      const holidays = buildHolidaySet(useHolidays, extraDays);
+
+      const { terms, deadline } = calculateServiceDeadline(submissionDate, serviceType, holidays);
+      const actualWorkDays = getActualExpertWorkDays(terms);
+
+      const list = document.getElementById('result-list');
+      list.innerHTML = '';
+
+      addResultRow(list, 'Государственная услуга', terms.title);
+      addResultRow(list, 'Дата подачи заявления', formatDate(submissionDate));
+      addResultRow(list, 'Общий срок государственной услуги', daysLabel(terms.totalDays));
+      addResultRow(
+        list,
+        'Ориентировочная дата завершения государственной услуги',
+        formatDate(deadline),
+        true
+      );
+
+      if (orderDate) {
+        const stage = calculateExpertStage(orderDate, serviceType, holidays);
+
+        addResultRow(list, 'Дата приказа Росаккредитации', formatDate(orderDate));
+        addResultRow(
+          list,
+          'Срок от приказа до передачи акта в ФСА',
+          daysLabel(stage.expertStageDays)
+        );
+        addResultRow(
+          list,
+          'Ориентировочная дата передачи акта в ФСА',
+          formatDate(stage.actTransferDate),
+          true
+        );
+        addResultRow(
+          list,
+          'Ориентировочный период фактической работы экспертной группы',
+          `≈ ${daysLabel(stage.actualWorkDays)} (без учёта ${daysLabel(stage.signingReserveDays)} на оформление и подписание)`
+        );
+        addResultRow(
+          list,
+          'Желательно завершить основную оценку до',
+          `${formatDate(stage.expertWorkEndDate)} (резерв ${daysLabel(stage.signingReserveDays)} на акт)`,
+          true
+        );
+      } else {
+        addResultRow(
+          list,
+          'Дата приказа Росаккредитации',
+          '<span class="order-placeholder">не указана</span>'
+        );
+        addResultRow(
+          list,
+          'Этап экспертизы',
+          '<span class="order-placeholder">укажите дату приказа для расчёта дат передачи акта и работы экспертной группы</span>'
+        );
+      }
+
+      document.getElementById('result-warning').textContent = WARNING_TEXT;
+
+      const block = document.getElementById('result-block');
+      block.classList.remove('result-hidden');
+      block.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    document.getElementById('calc-form').addEventListener('submit', handleSubmit);
+    renderTermsTable();
+
+    // Дата по умолчанию — сегодня
+    const today = new Date();
+    document.getElementById('submission-date').value = toDateKey(today);
+  </script>
+</body>
+</html>
